@@ -36,7 +36,7 @@ As AI tools like ChatGPT, Claude, Gemini, and Midjourney become part of daily wo
 
 ---
 
-## 4. Database Design (5 Tables)
+## 4. Database Design (5 Tables, ER Model & Normalization)
 
 The schema is defined in `database/promptvault.sql` under the `promptvault` database:
 
@@ -51,6 +51,56 @@ The schema is defined in `database/promptvault.sql` under the `promptvault` data
 5. **`Favorites`**
    - Stores favorited prompts (`favorite_id` PK, `prompt_id` UNIQUE FK → `Prompts` with `ON DELETE CASCADE`, `added_at`).
 
+### ER Diagram
+
+```mermaid
+erDiagram
+    Categories ||--o{ Prompts : "contains (1:N)"
+    Prompts ||--o{ Prompt_Tags : "has (1:N)"
+    Tags ||--o{ Prompt_Tags : "assigned in (1:N)"
+    Prompts ||--o| Favorites : "saved as (1:1)"
+
+    Categories {
+        int category_id PK
+        varchar category_name UK
+        varchar description
+    }
+    Prompts {
+        int prompt_id PK
+        varchar title
+        text content
+        int category_id FK
+        varchar prompt_type
+        varchar ai_tool
+        boolean is_featured
+        timestamp created_at
+        timestamp updated_at
+    }
+    Tags {
+        int tag_id PK
+        varchar tag_name UK
+    }
+    Prompt_Tags {
+        int prompt_id PK,FK
+        int tag_id PK,FK
+    }
+    Favorites {
+        int favorite_id PK
+        int prompt_id UK,FK
+        timestamp added_at
+    }
+```
+
+### Normalization (1NF → 3NF)
+
+- **1NF (First Normal Form):** Every column holds atomic values (no repeating groups or comma-separated tag lists inside `Prompts`), and every table has a defined primary key.
+- **2NF (Second Normal Form):** All non-key attributes depend on the whole primary key. Single-column PKs satisfy 2NF automatically, and the junction table `Prompt_Tags` has a composite PK `(prompt_id, tag_id)` with no partial dependencies.
+- **3NF (Third Normal Form):** No transitive dependencies exist. Category details (`category_name`, `description`) are stored once in `Categories` rather than repeated in `Prompts`, and tag names live only in `Tags`.
+
+### Views & Data Analysis
+
+`database/views_and_analytics.sql` defines 3 SQL Views (`vw_prompt_details`, `vw_category_summary`, `vw_ai_tool_usage`) and analytical queries using `JOIN`, `GROUP BY`, `HAVING`, and subqueries (`IN`, `NOT EXISTS`, `AVG`).
+
 ---
 
 ## 5. Project Folder Structure
@@ -62,7 +112,8 @@ promptvault/
 ├── database/
 │   ├── promptvault.sql        # Database & 5-table schema definition
 │   ├── categories.sql         # Initial 8 categories seed script
-│   └── prompts.sql            # Initial 112 prompts seed script
+│   ├── prompts.sql            # Initial 112 prompts seed script
+│   └── views_and_analytics.sql # SQL views, aggregations, joins & subqueries
 ├── backend/
 │   ├── .env                   # Private MySQL credentials (excluded from Git)
 │   ├── app.py                 # Flask application & 22 REST API endpoints
@@ -187,6 +238,7 @@ Base URL: `http://127.0.0.1:5000`
 | **Favorites** | `GET /favorites` | List all favorited prompts |
 | **Favorites** | `POST /favorites` | Add a prompt to favorites (`{"prompt_id": 1}`) |
 | **Favorites** | `DELETE /favorites/<prompt_id>` | Remove a prompt from favorites |
+| **Analytics** | `GET /analytics` | Aggregated counts by category, AI tool, and prompt type |
 
 ---
 

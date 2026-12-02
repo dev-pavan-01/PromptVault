@@ -1304,5 +1304,93 @@ def remove_favorite(prompt_id):
             connection.close()
 
 
+# ---------------------------------------------------------------------------
+# Database Analytics & Insights (Aggregations, Joins, Subqueries)
+# ---------------------------------------------------------------------------
+
+@app.route("/analytics", methods=["GET"])
+def get_analytics():
+    """Return aggregated DBMS insights across Prompts, Categories, Tags, and Favorites."""
+    connection = None
+    cursor = None
+
+    try:
+        connection = get_db_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        # 1. Overall counts using scalar subqueries
+        cursor.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM Prompts) AS total_prompts,
+                (SELECT COUNT(*) FROM Categories) AS total_categories,
+                (SELECT COUNT(*) FROM Tags) AS total_tags,
+                (SELECT COUNT(*) FROM Favorites) AS total_favorites,
+                (SELECT COUNT(*) FROM Prompts WHERE is_featured = TRUE) AS featured_prompts;
+            """
+        )
+        overview = cursor.fetchone()
+
+        # 2. Prompts per category using LEFT JOIN + GROUP BY
+        cursor.execute(
+            """
+            SELECT
+                c.category_id,
+                c.category_name,
+                COUNT(p.prompt_id) AS prompt_count
+            FROM Categories c
+            LEFT JOIN Prompts p ON c.category_id = p.category_id
+            GROUP BY c.category_id, c.category_name
+            ORDER BY prompt_count DESC, c.category_name ASC;
+            """
+        )
+        by_category = cursor.fetchall()
+
+        # 3. Prompts per AI tool using GROUP BY
+        cursor.execute(
+            """
+            SELECT ai_tool, COUNT(*) AS prompt_count
+            FROM Prompts
+            GROUP BY ai_tool
+            ORDER BY prompt_count DESC;
+            """
+        )
+        by_ai_tool = cursor.fetchall()
+
+        # 4. Prompts per prompt_type using GROUP BY
+        cursor.execute(
+            """
+            SELECT prompt_type, COUNT(*) AS prompt_count
+            FROM Prompts
+            GROUP BY prompt_type
+            ORDER BY prompt_count DESC;
+            """
+        )
+        by_prompt_type = cursor.fetchall()
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "overview": overview,
+                "by_category": by_category,
+                "by_ai_tool": by_ai_tool,
+                "by_prompt_type": by_prompt_type,
+            },
+        }), 200
+
+    except Error as err:
+        return jsonify({
+            "status": "error",
+            "message": "Failed to retrieve analytics.",
+            "error": str(err),
+        }), 500
+
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if connection is not None and connection.is_connected():
+            connection.close()
+
+
 if __name__ == "__main__":
     app.run(debug=True)
